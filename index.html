@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JRA出馬表 テキスト罫線表変換ツール</title>
+<style>
+  body { font-family: "MS PGothic", "ＭＳ Ｐゴシック", sans-serif; margin: 12px; background: #f5f6f8; color: #222; }
+  .app-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #006633; padding-bottom: 6px; margin-bottom: 12px; }
+  .app-header h1 { margin: 0; font-size: 18px; color: #006633; }
+  .version-badge { font-size: 12px; color: #444; background: #e9ecef; padding: 3px 8px; border-radius: 4px; font-family: monospace; }
+  h3 { margin: 14px 0 6px; font-size: 15px; border-left: 4px solid #006633; padding-left: 8px; }
+  .panel { background: #fff; border: 1px solid #ccc; padding: 10px; border-radius: 4px; margin-bottom: 12px; }
+  textarea { font-family: "MS PGothic", "ＭＳ Ｐゴシック", monospace; font-size: 13px; }
+  #original { width: 100%; height: 90px; box-sizing: border-box; }
+  input[type="button"] { padding: 5px 12px; font-weight: bold; cursor: pointer; margin-right: 6px; }
+  .mode-selector { background: #eef6f0; border: 1px solid #b8d8c0; padding: 8px 12px; border-radius: 4px; margin-bottom: 8px; font-size: 13px; font-weight: bold; }
+  .mode-selector label { margin-right: 16px; cursor: pointer; }
+
+  /* 抽出データ一覧（変換前） */
+  .cushion-wrap { overflow-x: auto; overflow-y: visible; border: 1px solid #bbb; }
+  table.cushion-table { border-collapse: collapse; font-size: 12px; white-space: nowrap; }
+  table.cushion-table th { background: #e9ecef; border: 1px solid #bbb; padding: 4px 5px; position: sticky; top: 0; z-index: 1; }
+  table.cushion-table td { border: 1px solid #ccc; padding: 1px; }
+  table.cushion-table input { border: none; padding: 3px 4px; font-family: "MS PGothic", monospace; font-size: 12px; width: 100%; box-sizing: border-box; background: transparent; }
+  table.cushion-table input:focus { background: #fffde7; outline: 1px solid #006633; }
+
+  /* 猫表埋め込み文字列（変換後） */
+  .planned-flex { display: flex; flex-wrap: nowrap; gap: 3px; overflow-x: auto; padding-bottom: 4px; }
+  .planned-item { display: flex; flex-direction: column; }
+  .planned-item span { font-size: 11px; background: #e9ecef; border: 1px solid #bbb; border-bottom: none; text-align: center; padding: 2px 0; font-weight: bold; }
+  .planned-item textarea { height: 334px; box-sizing: border-box; resize: vertical; white-space: pre; overflow-x: hidden; border: 1px solid #bbb; padding: 3px; line-height: 1.3; }
+
+  /* レースヘッダー入力群 */
+  .header-inputs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; font-size: 12px; }
+  .header-inputs label { display: flex; flex-direction: column; font-weight: bold; }
+  .header-inputs input { font-family: "MS PGothic", monospace; font-size: 13px; padding: 2px 4px; border: 1px solid #aaa; }
+
+  /* オプション仕様による列の表示制御 */
+  .col-pre { display: none; }
+  .col-gp { display: none; }
+  body.is-pre .col-normal-waku { display: none; }
+  body.is-pre .col-pre { display: table-cell; }
+  body.is-pre .planned-item.col-pre { display: flex; }
+  body.is-gp .col-gp { display: table-cell; }
+  body.is-gp .planned-item.col-gp { display: flex; }
+
+  /* 出力プレビュー */
+  /* 修正前：font-family: "MS PGothic", "ＭＳ Ｐゴシック", monospace; */
+  /* 修正後：FirefoxがMS ゴシック(等幅)にフォールバックするのを防ぐため sans-serif にする */
+  .aa-box { font-family: "MS PGothic", "ＭＳ Ｐゴシック", sans-serif; font-size: 16px; line-height: 18px; white-space: pre; background: #fff; border: 1px solid #888; padding: 8px; overflow-x: auto; min-height: 60px; }
+  .byte-info { font-weight: bold; margin-left: 8px; font-size: 13px; }
+  .byte-ok { color: #006633; }
+  .byte-warn { color: #d93025; }
+  .app-footer { margin-top: 20px; padding-top: 8px; border-top: 1px solid #ccc; font-size: 12px; color: #666; text-align: right; }
+</style>
+</head>
+<body class="mode-normal">
+
+<header class="app-header">
+  <h1>JRA出馬表 テキスト罫線表変換ツール</h1>
+  <div id="versionDisplay" class="version-badge">System: v0.1.0 / Dict: 2026.12.20</div>
+</header>
+
+<h3>1. JRA出馬表HTMLソース貼り付け</h3>
+<div class="panel">
+  <textarea id="original" placeholder="ここにJRA公式出馬表のHTMLソースを貼り付けてください"></textarea>
+  <div style="margin-top:6px;">
+    <input type="button" id="checkButton" value="HTMLから抽出・変換して罫線表を生成">
+    <span style="font-size:12px; color:#555;">※出馬投票前仕様などで手入力する場合は、下の抽出データ一覧に直接入力してください。</span>
+  </div>
+</div>
+
+<h3>2. フォーマット仕様切替 ＆ 抽出データ一覧（変換前・編集可）</h3>
+<div class="panel">
+  <div class="mode-selector">
+    オプション仕様（併用可）：
+    <label><input type="checkbox" id="chk_gp"> グランプリ仕様（右端にファン投票順位列を追加）</label>
+    <label><input type="checkbox" id="chk_pre"> 出馬投票前仕様（枠番・馬番列を統合し決定順賞金列に変更）</label>
+  </div>
+
+  <div class="cushion-wrap">
+    <table class="cushion-table" id="cushionTable">
+      <thead>
+        <tr>
+          <th class="col-normal-waku" style="width:28px;">枠</th>
+          <th class="col-normal-waku" style="width:32px;">馬</th>
+          <th class="col-pre" style="width:68px;">決定順賞金</th>
+          <th style="width:24px;">B</th>
+          <th style="width:34px;">外</th>
+          <th style="width:34px;">地</th>
+          <th style="width:140px;">馬名</th>
+          <th style="width:42px;">性齢</th>
+          <th style="width:36px;">斤量</th>
+          <th style="width:95px;">騎手名(キー)</th>
+          <th style="width:45px;">所属</th>
+          <th style="width:95px;">調教師名(キー)</th>
+          <th style="width:76px;">前走日</th>
+          <th style="width:130px;">前走レース名(キー)</th>
+          <th style="width:72px;">前走距離コース</th>
+          <th style="width:36px;">前着</th>
+          <th class="col-gp" style="width:48px;">ﾌｧﾝ順位</th>
+        </tr>
+      </thead>
+      <tbody id="cushionTbody"></tbody>
+    </table>
+  </div>
+
+  <div style="margin-top:8px;">
+    <input type="button" id="applyCushionButton" value="抽出データから再変換（下の表・罫線表を更新）">
+    <input type="button" id="clearCushionButton" value="抽出データをクリア">
+  </div>
+</div>
+
+<h3>3. レースヘッダー ＆ 罫線表埋め込み文字列（変換後・微調整用）</h3>
+<div class="panel">
+  <div class="header-inputs">
+    <label>第何回<input type="text" id="dainankai" style="width:55px;"></label>
+    <label>レース名<input type="text" id="racemei" style="width:140px;"></label>
+    <label>日付<input type="text" id="date" style="width:50px;"></label>
+    <label>場<input type="text" id="keibajou" style="width:45px;"></label>
+    <label>R<input type="text" id="racenum" style="width:38px;"></label>
+    <label>コース<input type="text" id="turfdurt" style="width:75px;"></label>
+    <label>距離<input type="text" id="distance" style="width:55px;"></label>
+    <label>年齢<input type="text" id="category" style="width:55px;"></label>
+    <label>クラス・条件<input type="text" id="class" style="width:145px;"></label>
+    <label>重量<input type="text" id="weight" style="width:45px;"></label>
+    <label>発走<input type="text" id="starttime" style="width:55px;"></label>
+  </div>
+
+  <div class="planned-flex">
+    <div class="planned-item col-normal-waku"><span>枠</span><textarea id="wakuban" class="sync-size" style="width:26px;"></textarea></div>
+    <div class="planned-item col-normal-waku"><span>馬</span><textarea id="umaban" class="sync-size" style="width:28px;"></textarea></div>
+    <div class="planned-item col-pre"><span>決定順賞金</span><textarea id="shokin" class="sync-size" style="width:62px;"></textarea></div>
+    <div class="planned-item"><span>B</span><textarea id="blinker" class="sync-size" style="width:20px;"></textarea></div>
+    <div class="planned-item"><span>外</span><textarea id="marugaikakugai" class="sync-size" style="width:28px;"></textarea></div>
+    <div class="planned-item"><span>地</span><textarea id="maruchikakuchi" class="sync-size" style="width:28px;"></textarea></div>
+    <div class="planned-item"><span>馬名</span><textarea id="bamei" class="sync-size" style="width:130px;"></textarea></div>
+    <div class="planned-item"><span>性齢</span><textarea id="seirei" class="sync-size" style="width:38px;"></textarea></div>
+    <div class="planned-item"><span>斤</span><textarea id="kinryo" class="sync-size" style="width:32px;"></textarea></div>
+    <div class="planned-item"><span>騎手</span><textarea id="kishu" class="sync-size" style="width:68px;"></textarea></div>
+    <div class="planned-item"><span>所属</span><textarea id="shozoku" class="sync-size" style="width:42px;"></textarea></div>
+    <div class="planned-item"><span>調教師</span><textarea id="chokyoshi" class="sync-size" style="width:68px;"></textarea></div>
+    <div class="planned-item"><span>前走レース</span><textarea id="zensoracemei" class="sync-size" style="width:76px;"></textarea></div>
+    <div class="planned-item"><span>着</span><textarea id="zensochakujun" class="sync-size" style="width:28px;"></textarea></div>
+    <div class="planned-item col-gp"><span>ﾌｧﾝ順位</span><textarea id="fanrank" class="sync-size" style="width:44px;"></textarea></div>
+  </div>
+
+  <div style="margin-top:8px;">
+    <input type="button" id="execButton" value="実行（埋め込み文字列から罫線表を生成）">
+    目標上限バイト数(SJIS): <input type="text" id="maxBytes" value="2048" style="width:55px;">
+    <label style="margin-left:10px; font-size:13px; cursor:pointer;">
+      <input type="checkbox" id="chk_auto_compress"> 超過時に自動圧縮する（最小限置換）
+    </label>
+  </div>
+</div>
+
+<h3>4. 生成結果（左：プレビュー ／ 右：数値参照・HTML生ソース確認用）</h3>
+<div class="panel">
+  <div>
+    <strong>【PC版（フル表示）】</strong>
+    <input type="button" id="copyPcButton" value="PC版をコピー">
+    <span id="byteCounterPc" class="byte-info">現在: 0 / 2048 bytes</span>
+  </div>
+  <div style="display:flex; gap:10px; margin-top:4px; align-items:stretch;">
+    <div id="final_output" class="aa-box" style="flex:1.2;"></div>
+    <textarea id="korewoharitsuke" style="flex:1; font-size:12px; white-space:pre; overflow:auto;" placeholder="PC版の生HTML（数値参照確認用）"></textarea>
+  </div>
+
+  <div style="margin-top:14px;">
+    <strong>【スマホ版（短縮表示）】</strong>
+    <input type="button" id="copyMobileButton" value="スマホ版をコピー">
+    <span id="byteCounterMobile" class="byte-info">現在: 0 / 2048 bytes</span>
+  </div>
+  <div style="display:flex; gap:10px; margin-top:4px; align-items:stretch;">
+    <div id="final_output_mobile" class="aa-box" style="flex:1.2;"></div>
+    <textarea id="korewoharitsuke_mobile" style="flex:1; font-size:12px; white-space:pre; overflow:auto;" placeholder="スマホ版の生HTML（数値参照確認用）"></textarea>
+  </div>
+</div>
+
+<footer class="app-footer">
+  JRA出馬表 テキスト罫線表変換ツール | Developer: Suuri Repertory (Author Commitment Hash: dff57054de7c) | Released under the MIT License
+</footer>
+
+<script src="aatable_dict.js"></script>
+<script src="aatable_core.js"></script>
+<script src="aatable_app.js"></script>
+</body>
+</html>
